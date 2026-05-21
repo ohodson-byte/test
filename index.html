@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Etymology Explorer</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- React and ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+
+    <!-- Babel for in-browser JSX compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body { margin: 0; padding: 0; }
+        /* Background grid effect */
+        .bg-grid {
+            background-image: radial-gradient(circle at center, #4f46e5 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        // --- Custom SVG Icons (Replacing lucide-react for standalone use) ---
+        const Icon = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+        const Play = (p) => <Icon {...p}><polygon points="5 3 19 12 5 21 5 3"></polygon></Icon>;
+        const BookOpen = (p) => <Icon {...p}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></Icon>;
+        const Heart = (p) => <Icon {...p} className={p.className} fill={p.className?.includes('fill-rose-500') ? "currentColor" : "none"}><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></Icon>;
+        const Trophy = (p) => <Icon {...p}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></Icon>;
+        const RefreshCw = (p) => <Icon {...p}><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></Icon>;
+        const Type = (p) => <Icon {...p}><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></Icon>;
+        const Shield = (p) => <Icon {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></Icon>;
+        const Sparkles = (p) => <Icon {...p}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></Icon>;
+        const GraduationCap = (p) => <Icon {...p}><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></Icon>;
+        const X = (p) => <Icon {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></Icon>;
+
+        // Vocabulary and Etymology Dictionary
+        const VOCAB_DATA = [
+            { display: "___nomy", root: "astro", meaning: "star", origin: "Greek", full: "astronomy" },
+            { display: "___volent", root: "bene", meaning: "good", origin: "Latin", full: "benevolent" },
+            { display: "___icious", root: "mal", meaning: "bad", origin: "Latin", full: "malicious" },
+            { display: "___phone", root: "tele", meaning: "far off", origin: "Greek", full: "telephone" },
+            { display: "___graph", root: "photo", meaning: "light", origin: "Greek", full: "photograph" },
+            { display: "___meter", root: "therm", meaning: "heat", origin: "Greek", full: "thermometer" },
+            { display: "___ology", root: "anthrop", meaning: "human", origin: "Greek", full: "anthropology" },
+            { display: "___sophy", root: "philo", meaning: "love", origin: "Greek", full: "philosophy" },
+            { display: "___io", root: "aud", meaning: "hear", origin: "Latin", full: "audio" },
+            { display: "___ate", root: "dict", meaning: "say/speak", origin: "Latin", full: "dictate" },
+            { display: "___ion", root: "vis", meaning: "see", origin: "Latin", full: "vision" },
+            { display: "___id", root: "luc", meaning: "light", origin: "Latin", full: "lucid" },
+            { display: "___ible", root: "cred", meaning: "believe", origin: "Latin", full: "credible" },
+            { display: "em___y", root: "path", meaning: "feeling", origin: "Greek", full: "empathy" },
+            { display: "___uum", root: "vac", meaning: "empty", origin: "Latin", full: "vacuum" },
+            { display: "im___al", root: "mort", meaning: "death", origin: "Latin", full: "immortal" },
+            { display: "___scient", root: "omni", meaning: "all", origin: "Latin", full: "omniscient" },
+            { display: "___ology", root: "chron", meaning: "time", origin: "Greek", full: "chronology" },
+            { display: "re___", root: "ject", meaning: "throw", origin: "Latin", full: "reject" },
+            { display: "trans___", root: "port", meaning: "carry", origin: "Latin", full: "transport" },
+            { display: "in___", root: "spect", meaning: "look", origin: "Latin", full: "inspect" },
+            { display: "con___", root: "struct", meaning: "build", origin: "Latin", full: "construct" },
+            { display: "___script", root: "manu", meaning: "hand", origin: "Latin", full: "manuscript" },
+            { display: "bi___", root: "cycle", meaning: "circle/wheel", origin: "Greek", full: "bicycle" }
+        ];
+
+        function App() {
+            // Game States: 'start', 'study', 'playing', 'gameover'
+            const [gameState, setGameState] = useState('start');
+            const [score, setScore] = useState(0);
+            const [lives, setLives] = useState(3);
+            const [level, setLevel] = useState(1);
+            const [activeWords, setActiveWords] = useState([]);
+            const [userInput, setUserInput] = useState('');
+            const [recentSuccess, setRecentSuccess] = useState(null);
+            const [difficulty, setDifficulty] = useState('medium');
+
+            // Refs for game loop
+            const wordsRef = useRef([]);
+            const gameLoopRef = useRef(null);
+            const spawnLoopRef = useRef(null);
+            const scoreRef = useRef(0);
+            const livesRef = useRef(3);
+            const levelRef = useRef(1);
+
+            // Difficulty configurations
+            const diffConfig = {
+                easy: { speed: 0.1, spawnRate: 4000 },
+                medium: { speed: 0.18, spawnRate: 3000 },
+                hard: { speed: 0.3, spawnRate: 2000 }
+            };
+
+            // Keep refs in sync
+            useEffect(() => { wordsRef.current = activeWords; }, [activeWords]);
+            useEffect(() => { scoreRef.current = score; }, [score]);
+            useEffect(() => { livesRef.current = lives; }, [lives]);
+            useEffect(() => { levelRef.current = level; }, [level]);
+
+            // Spawner function
+            const spawnWord = useCallback(() => {
+                const randomVocab = VOCAB_DATA[Math.floor(Math.random() * VOCAB_DATA.length)];
+                const newWord = {
+                    id: Math.random().toString(36).substr(2, 9),
+                    ...randomVocab,
+                    x: Math.floor(Math.random() * 70) + 10, // 10% to 80% left position
+                    y: -10, // Start just above screen
+                };
+                setActiveWords(prev => [...prev, newWord]);
+            }, []);
+
+            // Main Game Loop
+            const startGameLoop = useCallback(() => {
+                if (gameLoopRef.current) clearInterval(gameLoopRef.current);
+                if (spawnLoopRef.current) clearInterval(spawnLoopRef.current);
+
+                const config = diffConfig[difficulty];
+
+                // Movement and Collision Loop
+                gameLoopRef.current = setInterval(() => {
+                    setActiveWords(prevWords => {
+                        let missedWord = false;
+                        const currentSpeed = config.speed + (levelRef.current * 0.02);
+
+                        const updatedWords = prevWords.map(word => ({
+                            ...word,
+                            y: word.y + currentSpeed
+                        })).filter(word => {
+                            if (word.y >= 90) { // Reached the bottom
+                                missedWord = true;
+                                return false;
+                            }
+                            return true;
+                        });
+
+                        if (missedWord) {
+                            const newLives = livesRef.current - 1;
+                            setLives(newLives);
+                            if (newLives <= 0) {
+                                setGameState('gameover');
+                                clearInterval(gameLoopRef.current);
+                                clearInterval(spawnLoopRef.current);
+                            }
+                        }
+                        return updatedWords;
+                    });
+                }, 50);
+
+                // Spawning Loop
+                const currentSpawnRate = Math.max(800, config.spawnRate - (levelRef.current * 200));
+                spawnLoopRef.current = setInterval(spawnWord, currentSpawnRate);
+
+            }, [difficulty, spawnWord]);
+
+            // Handle typing input and matching
+            useEffect(() => {
+                const trimmedInput = userInput.trim().toLowerCase();
+                if (!trimmedInput) return;
+
+                // Find if input matches any active root (prioritize lowest on screen)
+                const active = wordsRef.current;
+                const matchIndexes = active
+                    .map((w, index) => ({ ...w, index }))
+                    .filter(w => w.root.toLowerCase() === trimmedInput)
+                    .sort((a, b) => b.y - a.y);
+
+                if (matchIndexes.length > 0) {
+                    const target = matchIndexes[0];
+                    
+                    // Remove word
+                    setActiveWords(prev => prev.filter((_, idx) => idx !== target.index));
+                    
+                    // Update score and level
+                    const newScore = scoreRef.current + 100;
+                    setScore(newScore);
+                    if (newScore > 0 && newScore % 1000 === 0) {
+                        setLevel(prev => prev + 1);
+                        // Restart loop to apply new level speed/spawn rate
+                        setTimeout(startGameLoop, 0); 
+                    }
+
+                    // Show success flash
+                    setRecentSuccess(target);
+                    setTimeout(() => setRecentSuccess(null), 1500);
+
+                    // Clear input
+                    setUserInput('');
+                }
+            }, [userInput, startGameLoop]);
+
+            // Clean up intervals on unmount or game over
+            useEffect(() => {
+                if (gameState !== 'playing') {
+                    clearInterval(gameLoopRef.current);
+                    clearInterval(spawnLoopRef.current);
+                }
+                return () => {
+                    clearInterval(gameLoopRef.current);
+                    clearInterval(spawnLoopRef.current);
+                };
+            }, [gameState]);
+
+            const startGame = () => {
+                setScore(0);
+                setLives(3);
+                setLevel(1);
+                setActiveWords([]);
+                setUserInput('');
+                setGameState('playing');
+                setTimeout(startGameLoop, 100);
+            };
+
+            // --- UI COMPONENTS ---
+
+            if (gameState === 'start') {
+                return (
+                    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+                        <div className="bg-slate-800 p-8 rounded-2xl shadow-2xl max-w-md w-full border border-slate-700 text-center">
+                            <div className="flex justify-center mb-6">
+                                <div className="bg-indigo-500/20 p-4 rounded-full">
+                                    <GraduationCap size={48} className="text-indigo-400" />
+                                </div>
+                            </div>
+                            <h1 className="text-4xl font-extrabold mb-2 bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">
+                                Etymology Explorer
+                            </h1>
+                            <p className="text-slate-400 mb-8">Defend the library by mastering Greek and Latin word roots.</p>
+
+                            <div className="space-y-4 mb-8 text-left bg-slate-900/50 p-4 rounded-xl">
+                                <h3 className="font-semibold text-slate-300 mb-2 flex items-center gap-2">
+                                    <Shield size={18} /> How to Play
+                                </h3>
+                                <p className="text-sm text-slate-400 text-justify">
+                                    Words are falling from the sky with missing parts! Look at the <span className="text-emerald-400">Meaning</span> provided, and type the correct <span className="text-indigo-400">Root</span> to complete the word before it hits the ground.
+                                </p>
+                            </div>
+
+                            <div className="mb-6">
+                                <label className="block text-sm font-medium text-slate-400 mb-2">Select Difficulty</label>
+                                <div className="flex gap-2">
+                                    {['easy', 'medium', 'hard'].map((d) => (
+                                        <button
+                                            key={d}
+                                            onClick={() => setDifficulty(d)}
+                                            className={`flex-1 py-2 rounded-lg text-sm font-bold capitalize transition-colors ${
+                                                difficulty === d 
+                                                    ? 'bg-indigo-500 text-white' 
+                                                    : 'bg-slate-700 text-slate-400 hover:bg-slate-600'
+                                            }`}
+                                        >
+                                            {d}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="flex gap-4">
+                                <button
+                                    onClick={() => setGameState('study')}
+                                    className="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all"
+                                >
+                                    <BookOpen size={20} /> Study Guide
+                                </button>
+                                <button
+                                    onClick={startGame}
+                                    className="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40"
+                                >
+                                    <Play size={20} /> Start Game
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (gameState === 'study') {
+                return (
+                    <div className="min-h-screen bg-slate-900 p-4 sm:p-8">
+                        <div className="max-w-4xl mx-auto">
+                            <div className="flex items-center justify-between mb-8">
+                                <h1 className="text-3xl font-bold flex items-center gap-3">
+                                    <BookOpen className="text-indigo-400" />
+                                    Root Library
+                                </h1>
+                                <button
+                                    onClick={() => setGameState('start')}
+                                    className="bg-slate-800 hover:bg-slate-700 text-white py-2 px-4 rounded-lg flex items-center gap-2 transition-colors border border-slate-700"
+                                >
+                                    <X size={18} /> Close Guide
+                                </button>
+                            </div>
+
+                            <div className="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden shadow-xl">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="bg-slate-900/50">
+                                                <th className="p-4 border-b border-slate-700 font-semibold text-indigo-400">Root</th>
+                                                <th className="p-4 border-b border-slate-700 font-semibold text-emerald-400">Meaning</th>
+                                                <th className="p-4 border-b border-slate-700 font-semibold text-slate-300">Origin</th>
+                                                <th className="p-4 border-b border-slate-700 font-semibold text-slate-300">Example Word</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-700/50">
+                                            {VOCAB_DATA.sort((a, b) => a.root.localeCompare(b.root)).map((item, idx) => (
+                                                <tr key={idx} className="hover:bg-slate-700/30 transition-colors">
+                                                    <td className="p-4 font-mono font-bold text-lg text-indigo-300">{item.root}</td>
+                                                    <td className="p-4 text-emerald-300">{item.meaning}</td>
+                                                    <td className="p-4 text-slate-400">{item.origin}</td>
+                                                    <td className="p-4" dangerouslySetInnerHTML={{ __html: item.full.replace(item.root, `<span style="color:#818cf8; font-weight:bold">${item.root}</span>`) }}></td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-slate-950 overflow-hidden relative flex flex-col">
+                    {/* HUD Background elements */}
+                    <div className="absolute inset-0 opacity-20 pointer-events-none bg-grid"></div>
+
+                    {/* Top HUD */}
+                    <div className="relative z-10 flex justify-between items-center p-4 sm:p-6 bg-slate-900/80 backdrop-blur border-b border-slate-800">
+                        <div className="flex items-center gap-6">
+                            <div className="flex flex-col">
+                                <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">Score</span>
+                                <span className="text-2xl font-black text-indigo-400 flex items-center gap-2">
+                                    <Trophy size={20} /> {score}
+                                </span>
+                            </div>
+                            <div className="flex flex-col">
+                                <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">Level</span>
+                                <span className="text-2xl font-black text-emerald-400 flex items-center gap-2">
+                                    <Sparkles size={20} /> {level}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-2">
+                            {[...Array(3)].map((_, i) => (
+                                <Heart 
+                                    key={i} 
+                                    size={28} 
+                                    className={`${i < lives ? 'text-rose-500 fill-rose-500' : 'text-slate-700 fill-transparent'} transition-all duration-300`} 
+                                />
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Game Area */}
+                    <div className="flex-1 relative w-full max-w-4xl mx-auto overflow-hidden">
+                        {activeWords.map((word) => (
+                            <div
+                                key={word.id}
+                                className="absolute p-4 bg-slate-800 border-2 border-indigo-500/30 rounded-xl shadow-[0_0_15px_rgba(79,70,229,0.2)] text-center transition-transform shadow-indigo-900/50 min-w-[160px]"
+                                style={{ 
+                                    left: `${word.x}%`, 
+                                    top: `${word.y}%`,
+                                    transform: 'translate(-50%, 0)'
+                                }}
+                            >
+                                <div className="text-xs text-indigo-300 font-bold uppercase tracking-widest mb-1 opacity-80">
+                                    {word.origin}
+                                </div>
+                                <div className="text-2xl font-mono font-bold text-white mb-2 tracking-wider">
+                                    {word.display}
+                                </div>
+                                <div className="bg-slate-900/50 rounded-lg py-1 px-3 inline-block border border-slate-700">
+                                    <span className="text-emerald-400 text-sm font-semibold">
+                                        Means: "{word.meaning}"
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+
+                        {/* Success Popup */}
+                        {recentSuccess && (
+                            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none z-50">
+                                <div className="bg-emerald-500 text-white px-6 py-3 rounded-full text-2xl font-bold shadow-xl shadow-emerald-500/20 flex items-center gap-2">
+                                    <Sparkles /> {recentSuccess.full.toUpperCase()}!
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Game Over Screen */}
+                        {gameState === 'gameover' && (
+                            <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4">
+                                <div className="bg-slate-800 p-8 rounded-2xl shadow-2xl border border-rose-500/30 max-w-sm w-full text-center">
+                                    <h2 className="text-4xl font-black text-rose-500 mb-2">Game Over</h2>
+                                    <p className="text-slate-400 mb-6">The ancient texts have been lost!</p>
+                                    
+                                    <div className="bg-slate-900 rounded-xl p-4 mb-6">
+                                        <p className="text-sm text-slate-500 uppercase font-bold tracking-wider mb-1">Final Score</p>
+                                        <p className="text-4xl font-black text-indigo-400">{score}</p>
+                                        <div className="mt-2 text-sm text-emerald-400 font-medium">
+                                            Reached Level {level}
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col gap-3">
+                                        <button
+                                            onClick={startGame}
+                                            className="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors"
+                                        >
+                                            <RefreshCw size={20} /> Play Again
+                                        </button>
+                                        <button
+                                            onClick={() => setGameState('start')}
+                                            className="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-4 rounded-xl transition-colors"
+                                        >
+                                            Main Menu
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Input Area */}
+                    <div className="relative z-20 bg-slate-900 border-t border-slate-800 p-4 sm:p-6 pb-8 sm:pb-10 shadow-[0_-10px_25px_rgba(0,0,0,0.5)]">
+                        <div className="max-w-2xl mx-auto flex items-center gap-4">
+                            <div className="bg-indigo-500/20 p-3 rounded-xl hidden sm:block">
+                                <Type className="text-indigo-400" size={24} />
+                            </div>
+                            <input
+                                type="text"
+                                value={userInput}
+                                onChange={(e) => setUserInput(e.target.value)}
+                                disabled={gameState !== 'playing'}
+                                autoFocus
+                                placeholder="Type the correct root here..."
+                                className="flex-1 bg-slate-950 border-2 border-slate-700 text-white text-2xl p-4 rounded-xl focus:outline-none focus:border-indigo-500 text-center font-mono placeholder:text-slate-600 placeholder:text-lg transition-colors shadow-inner"
+                                autoComplete="off"
+                                spellCheck="false"
+                            />
+                        </div>
+                        <div className="text-center mt-3 text-slate-500 text-sm font-medium">
+                            Look at the falling words and type the missing root! (No need to press enter)
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // Render the React application
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
